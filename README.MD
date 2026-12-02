@@ -42,7 +42,6 @@ Throughout this project, I explore and apply the following C++ concepts:
 
 - C++20 / C++23
 - GCC
-- CMake
 - Linux
 - Git
 
