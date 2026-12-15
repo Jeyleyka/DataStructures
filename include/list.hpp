@@ -41,7 +41,7 @@ private:
 		using reference = std::conditional_t<IsConst, const T&, T&>;
         using iterator_category = std::bidirectional_iterator_tag;
         using iterator_concept = std::bidirectional_iterator_tag;
-		using base_node_pointer 
+        using base_node_pointer 
 			= std::conditional_t<IsConst, const BaseNode*, BaseNode*>; 
 		using node_pointer 
 			= std::conditional_t<IsConst, const Node*, Node*>; 
@@ -122,6 +122,8 @@ private:
 public:
 	using iterator = BaseIterator<false>;
 	using const_iterator = BaseIterator<true>;
+    using reverse_iterator = std::reverse_iterator<iterator>;
+    using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
 	list() : sz(0) {}
 	
@@ -287,6 +289,22 @@ public:
 	{
 		return const_iterator(&fakeNode);
 	}
+
+    reverse_iterator rbegin() {
+        return reverse_iterator(end());
+    }
+
+    const_reverse_iterator crbegin() const {
+        return const_reverse_iterator(end());
+    }
+
+    reverse_iterator rend() {
+        return reverse_iterator(begin());
+    }
+
+    const_reverse_iterator crend() const {
+        return const_reverse_iterator(begin());
+    }
 
 	iterator insert(const_iterator pos, const T& value)
 	{
@@ -488,8 +506,8 @@ public:
         return iterator(node);
     }
 
-    size_type remove(const T& value) {
-        size_type count = 0;
+    std::size_t remove(const T& value) {
+        std::size_t count = 0;
         for (iterator it = begin(); it != end();) {
             if (static_cast<Node*>(it.ptr)->value == value) {
                 it = erase(it);
@@ -503,8 +521,8 @@ public:
     }
 
     template<typename Predicate>
-    size_type remove_if(Predicate pred) {
-        size_type count = 0;
+    std::size_t remove_if(Predicate pred) {
+        std::size_t count = 0;
 
         for (iterator it = begin(); it != end();) {
             if (pred(static_cast<Node*>(it.ptr)->value)) {
@@ -520,6 +538,130 @@ public:
     }
 
     void unique() {
+        if (empty())
+            return;
 
+        iterator it = begin();
+        iterator next = it.ptr->next;
+        for (;next != end();) {
+            if (static_cast<Node*>(it.ptr)->value == static_cast<Node*>(next.ptr)->value)
+                next = erase(next);
+            else {
+                it++;
+                next++;
+            }
+        }
+    }
+
+    template<typename BinaryPredicate>
+    void unique(BinaryPredicate pred) {
+        if (empty())
+            return;
+
+        iterator it = begin();
+        iterator next = it.ptr->next;
+        for (;next != end();) {
+            if (pred(static_cast<Node*>(it.ptr)->value, static_cast<Node*>(next.ptr)->value))
+                next = erase(next);
+            else {
+                it++;
+                next++;
+            }
+        }
+    }
+
+    void reverse() {
+        BaseNode* current = &fakeNode;
+
+        do {
+            BaseNode* next = current->next;
+            std::swap(current->next, current->prev);
+            current = next;
+        } while (current != &fakeNode);
+    }
+
+    void splice(const_iterator pos, list& other) {
+        if (this == &other)
+            return;
+
+        if (other.empty())
+            return;
+
+        iterator begin = other.begin();
+        iterator end = other.fakeNode.prev;
+        BaseNode* position = const_cast<BaseNode*>(pos.ptr);
+
+        position->prev->next = begin.ptr;
+        begin.ptr->prev = position->prev;
+        position->prev = end.ptr;
+        end.ptr->next = position;
+        other.fakeNode.prev = &other.fakeNode;
+        other.fakeNode.next = &other.fakeNode;
+        sz += other.sz;
+        other.sz = 0;
+    }
+
+    void splice(const_iterator pos, list& other, const_iterator it) {
+        if (this == other && pos.ptr == it.ptr->next)
+            return;
+
+        if (pos == it)
+            return;
+
+        if (it == other.end())
+            return;
+
+        BaseNode* position = const_cast<BaseNode*>(pos.ptr);
+        BaseNode* ptr = const_cast<BaseNode*>(it.ptr);
+
+        ptr->prev->next = ptr->next;
+        ptr->next->prev = ptr->prev;
+        position->prev->next = ptr;
+        ptr->prev = position->prev;
+        ptr->next = position;
+        position->prev = ptr;
+
+        if (this != &other) {
+            sz += 1;
+            other.sz -= 1;
+        }
+    }
+
+    void splice(const_iterator pos, list& other, const_iterator first, const_iterator last) {
+        if (first == last)
+            return;
+
+        BaseNode* position = const_cast<BaseNode*>(pos.ptr);
+
+        if (position == last.ptr)
+            return;
+
+        BaseNode* begin = const_cast<BaseNode*>(first.ptr);
+        BaseNode* end = const_cast<BaseNode*>(last.ptr->prev);
+        BaseNode* beforeRange = begin->prev;
+        BaseNode* afterRange = end->next;
+        BaseNode* beforePosition = position->prev;
+        std::size_t numOfElem = 0;
+
+        for (auto* current = begin; current != last.ptr; current = current->next) {
+            if (this == &other && current == position)
+                return;
+
+            numOfElem++;
+        }
+
+        beforePosition->next = begin;
+        begin->prev = beforePosition;
+
+        end->next = position;
+        position->prev = end;
+
+        beforeRange->next = afterRange;
+        afterRange->prev = beforeRange;
+
+        if (this != &other) {
+            sz += numOfElem;
+            other.sz -= numOfElem;
+        }
     }
 };
