@@ -1,6 +1,9 @@
-#include <iostream>
-#include <list>
+#pragma once
+
+#include <cstddef>
+#include <iterator>
 #include <type_traits>
+#include <initializer_list>
 
 template<typename T>
 class list
@@ -19,6 +22,10 @@ private:
 		T value;
 
 		Node(const T& value) : BaseNode(), value(value) {}
+        Node(T&& value) : BaseNode(), value(std::move(value)) {}
+
+        template<typename... Args>
+        Node(Args&&... args) : BaseNode(), value(std::forward<Args>(args)...) {}
 	};
 
 	template<bool IsConst>
@@ -28,9 +35,12 @@ private:
 		friend class BaseIterator;
 		friend class list;
 	public:
-		using pointer_type = std::conditional_t<IsConst, const T*, T*>;
-		using reference_type = std::conditional_t<IsConst, const T&, T&>;
 		using value_type = T;
+        using difference_type = std::ptrdiff_t;
+		using pointer = std::conditional_t<IsConst, const T*, T*>;
+		using reference = std::conditional_t<IsConst, const T&, T&>;
+        using iterator_category = std::bidirectional_iterator_tag;
+        using iterator_concept = std::bidirectional_iterator_tag;
 		using base_node_pointer 
 			= std::conditional_t<IsConst, const BaseNode*, BaseNode*>; 
 		using node_pointer 
@@ -44,6 +54,8 @@ private:
 			typename std::enable_if_t<IsConst && !OtherIsConst, int> = 0>
 		BaseIterator(const BaseIterator<OtherIsConst>& other) 
 			: ptr(other.ptr) {}
+
+        BaseIterator() : ptr(nullptr) {}
 
 		BaseIterator& operator++()
 		{
@@ -71,12 +83,12 @@ private:
 			return temp;
 		}
 
-		reference_type operator*() const
+		reference operator*() const
 		{
 			return static_cast<node_pointer>(ptr)->value;
 		}
 
-		pointer_type operator->() const
+		pointer operator->() const
 		{	
 			return &static_cast<node_pointer>(ptr)->value;
 		}
@@ -106,7 +118,7 @@ private:
 	};
 
 	BaseNode fakeNode;
-	size_t sz;
+	std::size_t sz;
 public:
 	using iterator = BaseIterator<false>;
 	using const_iterator = BaseIterator<true>;
@@ -115,9 +127,33 @@ public:
 	
 	list(const list<T>& other) : sz(0) 
 	{
-		for (auto it = other.begin(); it != other.end(); ++it)
-			push_back(*it);
+        try {
+		    for (auto it = other.begin(); it != other.end(); ++it)
+			    push_back(*it);
+        } catch (...) {
+            clear();
+            throw;
+        }
 	}
+
+    list(list<T>&& other) : sz(other.sz)
+    {
+        if (other.empty())
+            return;
+
+        fakeNode.next = other.fakeNode.next;
+        fakeNode.prev = other.fakeNode.prev;
+        other.fakeNode.next->prev = &fakeNode;
+        other.fakeNode.prev->next = &fakeNode;
+        other.fakeNode.next = &other.fakeNode;
+        other.fakeNode.prev = &other.fakeNode;
+        other.sz = 0;
+    }
+
+    list(std::initializer_list<T> init) : sz(0) {
+        for (const auto& c : init)
+            push_back(c);
+    }
 	
 	~list()
 	{
@@ -152,6 +188,18 @@ public:
 		++sz;
 	}
 
+    void push_back(T&& value)
+	{
+		Node* new_val = new Node(std::move(value));
+		BaseNode* prev = fakeNode.prev;
+		
+		new_val->prev = prev;
+		new_val->next = &fakeNode;
+		prev->next = new_val;
+		fakeNode.prev = new_val;
+		++sz;
+	}
+
 	void push_front(const T& value)
 	{
 		Node* new_val = new Node(value);
@@ -173,7 +221,7 @@ public:
 		fakeNode.prev = elemToRemove->prev;
 		elemToRemove->prev->next = &fakeNode;
 		
-		delete elemToRemove;
+		delete static_cast<Node*>(elemToRemove);
 		--sz;
 	}
 
@@ -190,40 +238,24 @@ public:
 		--sz;
 	}
 
-	/* void splice(
-			const_iterator pos, 
-			const list<T>& source, 
-			const_iterator first,
-			const_iterator last
-			)
-	{
-		for (auto it = first; it != last; ++it)
-		{
-			BaseNode* new_node = it.ptr;
-			new_node->prev = pos.ptr->prev;
-			new_node->next = it.ptr->next;
-			pos.ptr.prev = new_node;
-		}
-	}*/ 
-
 	T& front()
 	{
-		return fakeNode.next->value;
+		return static_cast<Node*>(fakeNode.next)->value;
 	}
 
 	T& back()
 	{
-		return fakeNode.prev->value;
+		return static_cast<Node*>(fakeNode.prev)->value;
 	}
 
 	const T& front() const
 	{
-		return fakeNode.next->value;
+		return static_cast<const Node*>(fakeNode.next)->value;
 	}
 
 	const T& back() const
 	{
-		return fakeNode.prev->value;
+		return static_cast<const Node*>(fakeNode.prev)->value;
 	}
 
 	iterator begin()
@@ -258,14 +290,12 @@ public:
 
 	iterator insert(const_iterator pos, const T& value)
 	{
-		Node* new_val = new Node(value);
-		BaseNode* prev = pos.ptr->prev;
-		new_val->prev = prev;
-		new_val->next = pos.ptr;
-		pos.ptr->prev = new_val;
-		prev->next = new_val;
-		++sz;
-		return iterator(new_val);
+		return emplace(pos, value);
+	}
+
+    iterator insert(const_iterator pos, T&& value)
+	{
+        return emplace(pos, std::move(value));
 	}
 
 	iterator erase(const_iterator pos)
@@ -281,16 +311,44 @@ public:
 		return iterator(next);
 	}
 
+	iterator erase(const_iterator first, const_iterator last)
+	{
+        while (first != last)
+            first = erase(first);
+
+        return iterator(last.ptr);
+    }
+
 	list<T>& operator=(const list<T>& other)
 	{
 		if (this == &other)
 			return *this;
 	
+        list<T> temp(other);
+        swap(temp);
+
+		return *this;
+	}
+
+    list<T>& operator=(list<T>&& other)
+	{
+		if (this == &other)
+			return *this;
+
 		if (!empty())
 			clear();
 
-		for (auto it = other.begin(); it != other.end(); ++it)
-			push_back(*it);
+        if (other.empty())
+            return *this;
+
+        sz = other.sz;
+        fakeNode.next = other.fakeNode.next;
+        fakeNode.prev = other.fakeNode.prev;
+        other.fakeNode.next->prev = &fakeNode;
+        other.fakeNode.prev->next = &fakeNode;
+        other.fakeNode.next = &other.fakeNode;
+        other.fakeNode.prev = &other.fakeNode;
+        other.sz = 0;
 
 		return *this;
 	}
@@ -309,6 +367,23 @@ public:
 		while (count > sz)
 			push_back(T());
 	}
+
+	void resize(size_t count, const T& value)
+	{
+        if (count == sz)
+            return;
+
+        if (count < sz) {
+            while (count < sz)
+                pop_back();
+        }
+
+        if (count > sz) {
+            while (count > sz)
+                push_back(value);
+    
+        }
+    }
 
 	void swap(list<T>& other)
 	{
@@ -364,51 +439,87 @@ public:
 			push_back(value);
 	}
 
-	void assign(const_iterator first, const_iterator last)
+    template<std::input_iterator InputIt>
+	void assign(InputIt first, InputIt last)
 	{
-		if (first == fakeNode.next)
-			return;
-
-		clear();
+        list<T> temp;
 
 		for (auto it = first; it != last; ++it)
-			push_back(*it);
+			temp.push_back(*it);
+
+        swap(temp);
 	}
+
+    template<typename... Args>
+    requires (std::constructible_from<T, Args...>)
+    void emplace_back(Args&&... args) {
+        Node* node = new Node(std::forward<Args>(args)...);
+        BaseNode* prev = fakeNode.prev;
+        node->prev = prev;
+        node->next = &fakeNode;
+        prev->next = node;
+        fakeNode.prev = node;
+        ++sz;
+    }
+
+    template<typename... Args>
+    requires (std::constructible_from<T, Args...>)
+    void emplace_front(Args&&... args) {
+        Node* node = new Node(std::forward<Args>(args)...);
+        BaseNode* first = fakeNode.next;
+        node->prev = &fakeNode;
+        node->next = first;
+        first->prev = node;
+        fakeNode.next = node;
+        ++sz;
+    }
+
+    template<typename... Args>
+    requires (std::constructible_from<T, Args...>)
+    iterator emplace(const_iterator pos, Args&&... args) {
+        Node* node = new Node(std::forward<Args>(args)...);
+        BaseNode* prev = pos.ptr->prev;
+        node->next = prev->next;
+        prev->next->prev = node;
+        node->prev = prev;
+        prev->next = node;
+        ++sz;
+
+        return iterator(node);
+    }
+
+    size_type remove(const T& value) {
+        size_type count = 0;
+        for (iterator it = begin(); it != end();) {
+            if (static_cast<Node*>(it.ptr)->value == value) {
+                it = erase(it);
+                count++;
+            } else {
+                it++;
+            }
+        }
+
+        return count;
+    }
+
+    template<typename Predicate>
+    size_type remove_if(Predicate pred) {
+        size_type count = 0;
+
+        for (iterator it = begin(); it != end();) {
+            if (pred(static_cast<Node*>(it.ptr)->value)) {
+                it = erase(it);
+                count++;
+            } else {
+                it++;
+            }
+        }
+
+        return count;
+
+    }
+
+    void unique() {
+
+    }
 };
-
-int main()
-{
-	std::list<char> l2 ={ 'a', 'b', 'c', 'd', 'e' };
-	l2.assign(3, 'f');
-
-	/* for (auto& x : l2)
-		std::cout << x << "\n";*/
-
-	list<int> l;
-	l.push_back(10);
-	l.push_back(20);
-	l.push_back(30);
-	l.push_back(40);
-
-	l.assign(2, 15);
-	l.assign(l.begin(), l.end());
-	
-	list<int> l3;
-	l3.push_back(50);
-	l3.push_back(60);
-	l3.push_back(70);
-	l.assign(l3.begin(), l3.end());
-
-	/*const std::string extra(6, 'b');
-	l.assign(extra.begin(), extra.end());*/
-
-	for (auto it = l.begin(); it != l.end(); ++it)
-		std::cout << *it << "\n";
-
-	/* std::cout << "\n\n";
-
-	for (auto it = l3.begin(); it != l3.end(); ++it)
-		std::cout << *it << "\n";*/
-
-
-}
