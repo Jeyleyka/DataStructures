@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <iterator>
+#include <iostream>
 #include <type_traits>
 #include <initializer_list>
 
@@ -602,7 +603,7 @@ public:
     }
 
     void splice(const_iterator pos, list& other, const_iterator it) {
-        if (this == other && pos.ptr == it.ptr->next)
+        if (this == &other && pos.ptr == it.ptr->next)
             return;
 
         if (pos == it)
@@ -664,4 +665,101 @@ public:
             other.sz -= numOfElem;
         }
     }
+
+    void merge(list& other) {
+        if (other.empty())
+            return;
+
+        if (this == &other)
+            return;
+
+        iterator beg = begin(); 
+        iterator otherBeg = other.begin();
+
+        for (;beg != end() && otherBeg != other.end();) {
+            if (static_cast<Node*>(otherBeg.ptr)->value < static_cast<Node*>(beg.ptr)->value) {
+                iterator next = otherBeg;
+                ++next;
+                splice(beg, other, otherBeg);
+                otherBeg = next;
+            }
+            else {
+                beg++;
+            }
+        }
+
+        if (otherBeg != other.end()) {
+            splice(end(), other);
+        }
+    }
+
+    template<typename Compare>
+    void merge(list& other, Compare comp) {
+        if (other.empty())
+            return;
+
+        if (this == &other)
+            return;
+
+        iterator beg = begin(); 
+        iterator otherBeg = other.begin();
+
+        for (;beg != end() && otherBeg != other.end();) {
+            if (comp(static_cast<Node*>(otherBeg.ptr)->value, static_cast<Node*>(beg.ptr)->value)) {
+                iterator next = otherBeg;
+                ++next;
+                splice(beg, other, otherBeg);
+                otherBeg = next;
+            }
+            else {
+                beg++;
+            }
+        }
+
+        if (otherBeg != other.end()) {
+            splice(end(), other);
+        }
+    }
+
+    void sort() {
+        if (sz < 2)
+            return;
+
+        list<T> left;
+        list<T> right;
+
+        iterator mid = begin();
+        std::advance(mid, sz / 2);
+
+        left.splice(left.begin(), *this, begin(), mid);
+        right.splice(right.begin(), *this, mid, end());
+
+        left.sort();
+        right.sort();
+
+        left.merge(right);
+        splice(begin(), left);
+    }
+
+    template<typename Compare>
+    void sort(Compare comp) {
+        if (sz < 2)
+            return;
+
+        list<T> left;
+        list<T> right;
+
+        iterator mid = begin();
+        std::advance(mid, sz / 2);
+
+        left.splice(left.begin(), *this, begin(), mid);
+        right.splice(right.begin(), *this, mid, end());
+
+        left.sort(comp);
+        right.sort(comp);
+
+        left.merge(right, comp);
+        splice(begin(), left);
+    }
+
 };

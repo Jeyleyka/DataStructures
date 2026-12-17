@@ -1,17 +1,17 @@
 #include "../include/list.hpp"
 
+#include <functional>
 #include <iostream>
 #include <sstream>
 #include <vector>
 
 int main()
 {
-    list<int> l{1, 2, 3, 4, 5};
-    auto first = std::next(l.begin());
-    auto last = std::next(first, 3);
+    list<int> l{1, 9, 7, 5, 3};
+    list<int> l2{2, 4, 6, 8};
+    l.sort(std::greater<int>{});
 
-    l.splice(l.end(), l, first, last);
-    // 1 5 2 3 4
+    std::cout << "\nResult:\n";
 	for (auto it = l.begin(); it != l.end(); ++it)
 		std::cout << *it << "\n";
 }
