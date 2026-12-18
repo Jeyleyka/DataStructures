@@ -1,17 +1,59 @@
+#include <gtest/gtest.h>
 #include "../include/list.hpp"
 
-#include <functional>
-#include <iostream>
-#include <sstream>
-#include <vector>
+struct Item {
+    int key;
+    int order;
 
-int main()
-{
-    list<int> l{1, 9, 7, 5, 3};
-    list<int> l2{2, 4, 6, 8};
-    l.sort(std::greater<int>{});
+    Item(int k, int o) : key(k), order(o) {}
+};
 
-    std::cout << "\nResult:\n";
-	for (auto it = l.begin(); it != l.end(); ++it)
-		std::cout << *it << "\n";
+TEST(ListTest, SortIsStable) {
+    list<Item> lst;
+
+    lst.emplace_back(2, 0);
+    lst.emplace_back(1, 1);
+    lst.emplace_back(2, 2);
+    lst.emplace_back(1, 3);
+    lst.emplace_back(2, 4);
+
+    lst.sort([](const Item& a, const Item& b) {
+        return a.key < b.key;
+    });
+
+    auto it = lst.begin();
+
+    EXPECT_EQ(it->key, 1);
+    EXPECT_EQ(it->order, 1);
+    ++it;
+
+    EXPECT_EQ(it->key, 1);
+    EXPECT_EQ(it->order, 3);
+    ++it;
+
+    EXPECT_EQ(it->key, 2);
+    EXPECT_EQ(it->order, 0);
+    ++it;
+
+    EXPECT_EQ(it->key, 2);
+    EXPECT_EQ(it->order, 2);
+    ++it;
+
+    EXPECT_EQ(it->key, 2);
+    EXPECT_EQ(it->order, 4);
+}
+
+TEST(ListTest, SortPreservesIterators) {
+    list<int> lst{5, 2, 4, 1, 3};
+
+    auto it = lst.begin();
+    ++it;
+
+    int* address = &(*it);
+    int value = *it;
+
+    lst.sort();
+
+    EXPECT_EQ(&(*it), address);
+    EXPECT_EQ(*it, value);
 }
