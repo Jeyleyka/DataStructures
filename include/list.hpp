@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <iterator>
-#include <iostream>
 #include <type_traits>
 #include <initializer_list>
 
@@ -761,5 +760,4 @@ public:
         left.merge(right, comp);
         splice(begin(), left);
     }
-
 };
