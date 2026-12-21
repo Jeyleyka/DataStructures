@@ -1,1 +1,3 @@
 tests/list_test
+/build/
+/build-asan/
