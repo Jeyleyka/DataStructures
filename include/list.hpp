@@ -4,6 +4,8 @@
 #include <iterator>
 #include <type_traits>
 #include <initializer_list>
+#include <utility>
+#include <concepts>
 
 template<typename T>
 class list
@@ -138,7 +140,7 @@ public:
         }
 	}
 
-    list(list<T>&& other) : sz(other.sz)
+    list(list<T>&& other) noexcept : sz(other.sz)
     {
         if (other.empty())
             return;
@@ -153,8 +155,13 @@ public:
     }
 
     list(std::initializer_list<T> init) : sz(0) {
-        for (const auto& c : init)
-            push_back(c);
+        try {
+            for (const auto& c : init)
+                push_back(c);
+        } catch (...) {
+            clear();
+            throw;
+        }
     }
 	
 	~list()
@@ -164,10 +171,10 @@ public:
 	
 	bool empty() const
 	{
-		return sz == 0 ? true : false; 
+		return sz == 0; 
 	}
 
-	size_t size() const
+    std::size_t size() const
 	{
 		return sz;
 	}
@@ -294,16 +301,24 @@ public:
         return reverse_iterator(end());
     }
 
+    const_reverse_iterator rbegin() const {
+        return const_reverse_iterator(cend());
+    }
+
     const_reverse_iterator crbegin() const {
-        return const_reverse_iterator(end());
+        return const_reverse_iterator(cend());
     }
 
     reverse_iterator rend() {
         return reverse_iterator(begin());
     }
 
+    const_reverse_iterator rend() const {
+        return const_reverse_iterator(cbegin());
+    }
+
     const_reverse_iterator crend() const {
-        return const_reverse_iterator(begin());
+        return const_reverse_iterator(cbegin());
     }
 
 	iterator insert(const_iterator pos, const T& value)
@@ -324,7 +339,7 @@ public:
 		prev->next = next;
 		next->prev = prev;
 
-		delete pos.ptr;
+		delete static_cast<Node*>(const_cast<BaseNode*>(pos.ptr));
 		--sz;
 		return iterator(next);
 	}
@@ -334,7 +349,7 @@ public:
         while (first != last)
             first = erase(first);
 
-        return iterator(last.ptr);
+        return iterator(const_cast<BaseNode*>(last.ptr));
     }
 
 	list<T>& operator=(const list<T>& other)
@@ -348,7 +363,7 @@ public:
 		return *this;
 	}
 
-    list<T>& operator=(list<T>&& other)
+    list<T>& operator=(list<T>&& other) noexcept
 	{
 		if (this == &other)
 			return *this;
@@ -371,7 +386,7 @@ public:
 		return *this;
 	}
 
-	void resize(size_t count)
+	void resize(std::size_t count)
 	{
 		if (count == sz)
 			return;
@@ -383,10 +398,10 @@ public:
 		}
 
 		while (count > sz)
-			push_back(T());
+			emplace_back();
 	}
 
-	void resize(size_t count, const T& value)
+	void resize(std::size_t count, const T& value)
 	{
         if (count == sz)
             return;
@@ -399,11 +414,10 @@ public:
         if (count > sz) {
             while (count > sz)
                 push_back(value);
-    
         }
     }
 
-	void swap(list<T>& other)
+	void swap(list<T>& other) noexcept
 	{
 		if (this == &other)
 			return;
@@ -427,7 +441,7 @@ public:
 			other.fakeNode.next = &other.fakeNode;
 			other.fakeNode.prev = &other.fakeNode;
 			
-			size_t temp = sz; 
+			std::size_t temp = sz; 
 			sz = other.sz; 
 			other.sz = temp; 
 			return;
@@ -444,17 +458,19 @@ public:
 			fakeNode.prev = &fakeNode;
 		}
 
-		size_t temp = sz;
+		std::size_t temp = sz;
 		sz = other.sz;
 		other.sz = temp;
 	}
 
-	void assign(size_t count, const T& value)
+	void assign(std::size_t count, const T& value)
 	{
-		clear();
+        list<T> tmp;
 
-		for (size_t i = 0; i < count; ++i)
-			push_back(value);
+        for (std::size_t i = 0; i < count; ++i)
+            tmp.push_back(value);
+
+        swap(tmp);
 	}
 
     template<std::input_iterator InputIt>
@@ -538,11 +554,13 @@ public:
     }
 
     void unique() {
-        if (empty())
+        if (size() < 2)
             return;
 
         iterator it = begin();
-        iterator next = it.ptr->next;
+        iterator next = it;
+        ++next;
+
         for (;next != end();) {
             if (static_cast<Node*>(it.ptr)->value == static_cast<Node*>(next.ptr)->value)
                 next = erase(next);
@@ -555,11 +573,13 @@ public:
 
     template<typename BinaryPredicate>
     void unique(BinaryPredicate pred) {
-        if (empty())
+        if (size() < 2)
             return;
 
         iterator it = begin();
-        iterator next = it.ptr->next;
+        iterator next = it;
+        ++next;
+
         for (;next != end();) {
             if (pred(static_cast<Node*>(it.ptr)->value, static_cast<Node*>(next.ptr)->value))
                 next = erase(next);
