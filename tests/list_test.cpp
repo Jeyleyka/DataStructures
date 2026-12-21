@@ -4,7 +4,7 @@
 #include <list>
 #include <memory>
 #include <vector>
-#include "../include/list.hpp"
+#include "data_structures/list.hpp"
 
 struct MergeItem {
     int key;
