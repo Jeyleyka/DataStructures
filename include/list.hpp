@@ -23,9 +23,6 @@ private:
 	{
 		T value;
 
-		Node(const T& value) : BaseNode(), value(value) {}
-        Node(T&& value) : BaseNode(), value(std::move(value)) {}
-
         template<typename... Args>
         Node(Args&&... args) : BaseNode(), value(std::forward<Args>(args)...) {}
 	};
@@ -212,6 +209,18 @@ public:
 	void push_front(const T& value)
 	{
 		Node* new_val = new Node(value);
+		BaseNode* next = fakeNode.next;
+
+		fakeNode.next = new_val;
+		new_val->prev = &fakeNode;
+		new_val->next = next;
+		next->prev = new_val;
+		++sz;
+	}
+
+    void push_front(T&& value)
+	{
+		Node* new_val = new Node(std::move(value));
 		BaseNode* next = fakeNode.next;
 
 		fakeNode.next = new_val;
@@ -409,9 +418,7 @@ public:
         if (count < sz) {
             while (count < sz)
                 pop_back();
-        }
-
-        if (count > sz) {
+        } else if (count > sz) {
             while (count > sz)
                 push_back(value);
         }
@@ -486,7 +493,7 @@ public:
 
     template<typename... Args>
     requires (std::constructible_from<T, Args...>)
-    void emplace_back(Args&&... args) {
+    T& emplace_back(Args&&... args) {
         Node* node = new Node(std::forward<Args>(args)...);
         BaseNode* prev = fakeNode.prev;
         node->prev = prev;
@@ -494,11 +501,13 @@ public:
         prev->next = node;
         fakeNode.prev = node;
         ++sz;
+
+        return node->value;
     }
 
     template<typename... Args>
     requires (std::constructible_from<T, Args...>)
-    void emplace_front(Args&&... args) {
+    T& emplace_front(Args&&... args) {
         Node* node = new Node(std::forward<Args>(args)...);
         BaseNode* first = fakeNode.next;
         node->prev = &fakeNode;
@@ -506,6 +515,8 @@ public:
         first->prev = node;
         fakeNode.next = node;
         ++sz;
+
+        return node->value;
     }
 
     template<typename... Args>
@@ -553,41 +564,54 @@ public:
 
     }
 
-    void unique() {
+    std::size_t unique() {
         if (size() < 2)
-            return;
+            return 0;
 
+        std::size_t count = 0;
         iterator it = begin();
         iterator next = it;
         ++next;
 
         for (;next != end();) {
-            if (static_cast<Node*>(it.ptr)->value == static_cast<Node*>(next.ptr)->value)
+            if (static_cast<Node*>(it.ptr)->value == 
+                static_cast<Node*>(next.ptr)->value) {
                 next = erase(next);
+                ++count;
+            }
             else {
                 it++;
                 next++;
             }
         }
+
+        return count;
     }
 
     template<typename BinaryPredicate>
-    void unique(BinaryPredicate pred) {
+    std::size_t unique(BinaryPredicate pred) {
         if (size() < 2)
-            return;
+            return 0;
 
+        std::size_t count = 0;
         iterator it = begin();
         iterator next = it;
         ++next;
 
         for (;next != end();) {
-            if (pred(static_cast<Node*>(it.ptr)->value, static_cast<Node*>(next.ptr)->value))
+            if (pred(
+                static_cast<Node*>(it.ptr)->value, 
+                static_cast<Node*>(next.ptr)->value)) {
                 next = erase(next);
+                ++count;
+            }
             else {
                 it++;
                 next++;
             }
         }
+
+        return count;
     }
 
     void reverse() {
