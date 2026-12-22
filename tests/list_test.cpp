@@ -6,6 +6,8 @@
 #include <vector>
 #include "data_structures/list.hpp"
 
+using data_structures::list;
+
 struct MergeItem {
     int key;
     int order;
