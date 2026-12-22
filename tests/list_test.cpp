@@ -4,7 +4,7 @@
 #include <list>
 #include <memory>
 #include <vector>
-#include "data_structures/list.hpp"
+#include <data_structures/list.hpp>
 
 using data_structures::list;
 

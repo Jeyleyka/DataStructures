@@ -139,21 +139,19 @@ GoogleTest is configured through CMake FetchContent.
 ## Project Structure
 
 ```text
-.
-├── include/              # Refactored component headers
-│   ├── list.hpp
-│   ├── shared_ptr.hpp
-│   ├── tuple.hpp
-│   ├── unordered_map.hpp
-│   └── variant.hpp
+data_structures/
+├── include/
+│   └── data_structures/
+│       ├── list.hpp
+│       ├── shared_ptr.hpp
+│       ├── tuple.hpp
+│       ├── unordered_map.hpp
+│       └── variant.hpp
 ├── tests/
 │   └── list_test.cpp
 ├── CMakeLists.txt
-├── list.cpp
-├── shared_ptr.cpp
-├── tuple.cpp
-├── unordered_map.cpp
-└── variant.cpp
+├── README.md
+└── .gitignore
 ```
 
 ## Project Status
