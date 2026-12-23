@@ -1,0 +1,501 @@
+#include <gtest/gtest.h>
+#include <type_traits>
+#include <utility>
+#include <memory>
+#include <data_structures/tuple.hpp>
+
+using data_structures::get;
+using data_structures::tuple;
+using data_structures::concat;
+using data_structures::tuple_cat;
+using data_structures::make_tuple;
+using data_structures::tie;
+
+template<typename... Args>
+concept TupleCatCallable = requires(Args&&... args) {
+    tuple_cat(std::forward<Args>(args)...);
+};
+
+template<std::size_t I, typename T>
+concept GetCallable = requires(T&& t) {
+    get<I>(std::forward<T>(t));
+};
+
+TEST(TupleTest, DefaultConstructsEmptyTuple) {
+    tuple<> value;
+
+    SUCCEED();
+}
+
+TEST(TupleTest, ConstructsWithValues) {
+    tuple<int, double, char> value{42, 3.14, 'a'};
+
+    EXPECT_EQ(get<0>(value), 42);
+    EXPECT_DOUBLE_EQ(get<1>(value), 3.14);
+    EXPECT_EQ(get<2>(value), 'a');
+}
+
+TEST(TupleTest, ConstructsWithConstValues) {
+    tuple<const int, const char, const double> value{42, 'a', 3.14};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(value)),
+        const int&
+    >);
+
+    EXPECT_EQ(get<0>(value), 42);
+
+    static_assert(std::is_same_v<
+        decltype(get<1>(value)),
+        const char&
+    >);
+
+    EXPECT_EQ(get<1>(value), 'a');
+
+    static_assert(std::is_same_v<
+        decltype(get<2>(value)),
+        const double&
+    >);
+
+    EXPECT_DOUBLE_EQ(get<2>(value), 3.14);
+}
+
+TEST(TupleTest, ValuesCanBeMovedFromRvalueTuple) {
+    tuple<int, char, double> t{42, 'a', 3.14};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(std::move(t))),
+        int&&
+    >);
+    
+    auto x = get<0>(std::move(t));
+
+    EXPECT_EQ(x, 42);
+}
+
+TEST(TupleTest, ValuesCanBeCopied) {
+    tuple<int, char, double> t{42, 'a', 3.14};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(t)),
+        int&
+    >);
+    
+    auto x = get<0>(t);
+    x = 100;
+
+    EXPECT_EQ(get<0>(t), 42);
+}
+
+TEST(TupleTest, SupportsSingleElement) {
+    tuple<int> value{42};
+
+    EXPECT_EQ(get<0>(value), 42);
+}
+
+TEST(TupleTest, GetWithLvalueTuple) {
+    tuple<int, char, double> t{42, 'a', 3.14};
+
+    EXPECT_EQ(get<0>(t), 42);
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(t)),
+        int&
+    >);
+
+    EXPECT_EQ(get<1>(t), 'a');
+    static_assert(std::is_same_v<
+        decltype(get<1>(t)),
+        char&
+    >);
+
+    EXPECT_EQ(get<2>(t), 3.14);
+    static_assert(std::is_same_v< decltype(get<2>(t)),
+        double&
+    >);
+}
+
+
+TEST(TupleTest, GetWithConstLvalueTuple) {
+    const tuple<int, char, double> t{42, 'a', 3.14};
+
+    EXPECT_EQ(get<0>(t), 42);
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(t)),
+        const int&
+    >);
+
+    EXPECT_EQ(get<1>(t), 'a');
+    static_assert(std::is_same_v<
+        decltype(get<1>(t)),
+        const char&
+    >);
+
+    EXPECT_EQ(get<2>(t), 3.14);
+    static_assert(std::is_same_v< decltype(get<2>(t)),
+        const double&
+    >);
+}
+
+TEST(TupleTest, GetWithRvalueTuple) {
+    tuple<int, char, double> t{42, 'a', 3.14};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(std::move(t))),
+        int&&
+    >);
+    
+    static_assert(std::is_same_v<
+        decltype(get<1>(std::move(t))),
+        char&&
+    >);
+
+    static_assert(std::is_same_v<
+        decltype(get<2>(std::move(t))),
+        double&&
+    >);
+}
+
+TEST(TupleTest, GetWithConstRvalueTuple) {
+    const tuple<int, char, double> t{42, 'a', 3.14};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(std::move(t))),
+        const int&&
+    >);
+    
+    static_assert(std::is_same_v<
+        decltype(get<1>(std::move(t))),
+        const char&&
+    >);
+
+    static_assert(std::is_same_v<
+        decltype(get<2>(std::move(t))),
+        const double&&
+    >);
+}
+
+TEST(TupleTest, GetWithMoveOnlyObjects) {
+    tuple<std::unique_ptr<int>> t{std::make_unique<int>(42)};
+    
+    auto ptr = get<0>(std::move(t));
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(std::move(t))),
+        std::unique_ptr<int>&&
+    >);
+
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_EQ(*ptr, 42);
+    EXPECT_EQ(get<0>(t), nullptr);
+}
+
+TEST(TupleTest, GetWithReferenceElement) {
+    int value = 42;
+    tuple<int&> t{value};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(std::move(t))),
+        int&
+    >);
+
+    get<0>(t) = 100;
+
+    EXPECT_EQ(value, 100);
+}
+
+TEST(TupleTest, GetWithConstReferenceElement) {
+    const int value = 42;
+    tuple<const int&> t{value};
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(t)),
+        const int&
+    >);
+
+    EXPECT_EQ(value, 42);
+}
+
+TEST(TupleTest, ConcatWithEmptySet) {
+    static_assert(std::is_same_v<
+        concat<>::type,
+        tuple<>
+    >);
+}
+
+TEST(TupleTest, ConcatWithEmptyTuple) {
+    static_assert(std::is_same_v<
+        concat<tuple<>>::type,
+        tuple<>
+    >);
+}
+
+TEST(TupleTest, ConcatWithTuple) {
+    static_assert(std::is_same_v<
+        concat<tuple<int, char, double>>::type,
+        tuple<int, char, double>
+    >);
+}
+
+TEST(TupleTest, ConcatWithSeveralTuples) {
+    static_assert(std::is_same_v<
+        concat<tuple<int, char>, tuple<double>>::type,
+        tuple<int, char, double>
+    >);
+}
+
+TEST(TupleTest, ConcatWithSetOfTuples) {
+    static_assert(std::is_same_v<
+        concat<tuple<int, char>, tuple<double>, tuple<float, char>>::type,
+        tuple<int, char, double, float, char>
+    >);
+}
+
+TEST(TupleTest, ConcatWithEmptyAndNonEmptyTuples) {
+    static_assert(std::is_same_v<
+        concat<tuple<int, char>, tuple<>, tuple<float>, tuple<>>::type,
+        tuple<int, char, float>
+    >);
+}
+
+TEST(TupleTest, TupleCatWithNoArguments) {
+    static_assert(std::is_same_v<
+        decltype(tuple_cat()),
+        tuple<>
+    >);
+}
+
+TEST(TupleTest, TupleCatWithOneTuple) {
+    tuple<int, char, double> t{5, 'a', 3.14};
+
+    static_assert(std::is_same_v<
+        decltype(tuple_cat(t)),
+        tuple<int, char, double>
+    >);
+
+    auto result = tuple_cat(t);
+
+    EXPECT_EQ(get<0>(result), 5);
+    EXPECT_EQ(get<1>(result), 'a');
+    EXPECT_DOUBLE_EQ(get<2>(result), 3.14);
+}
+
+TEST(TupleTest, TupleCatWithEmptyTuples) {
+    static_assert(std::is_same_v<
+        decltype(tuple_cat(tuple<>{}, tuple<>{}, tuple<>{})),
+        tuple<>
+    >);
+}
+
+TEST(TupleTest, TupleCatWithRvalueAndLValue) {
+    tuple<int> t{5};
+    tuple<std::unique_ptr<int>> t2{std::make_unique<int>(10)};
+
+    static_assert(std::is_same_v<
+        decltype(tuple_cat(t, std::move(t2))),
+        tuple<int, std::unique_ptr<int>>
+    >);
+
+    auto res = tuple_cat(t, std::move(t2));
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(res)),
+        int&
+    >);
+
+    EXPECT_EQ(get<0>(std::move(res)), 5);
+
+    static_assert(std::is_same_v<
+        decltype(get<1>(res)),
+        std::unique_ptr<int>&
+    >);
+
+    EXPECT_EQ(*get<1>(res), 10);
+}
+
+TEST(TupleTest, TupleCatWithMoveOnlyObjects) {
+    tuple<std::unique_ptr<int>> t{std::make_unique<int>(5)};
+
+    auto result = tuple_cat(std::move(t));
+    ASSERT_NE(get<0>(result), nullptr);
+    EXPECT_EQ(*get<0>(result), 5);
+}
+
+TEST(TupleTest, TupleCatPreservesReferences) {
+    int x = 15;
+    tuple<int&> t{x};
+
+    double y = 3.145;
+
+    tuple<double&> t2{y};
+
+    static_assert(std::is_same_v<
+        decltype(tuple_cat(t, t2)),
+        tuple<int&, double&>
+    >);
+
+    auto res = tuple_cat(t, t2);
+
+    auto& x1 = get<0>(res);
+    x1 = 100;
+
+    EXPECT_EQ(get<0>(res), 100);
+
+    auto& y1 = get<1>(res);
+    y1 = 5.15;
+
+    EXPECT_DOUBLE_EQ(get<1>(res), 5.15);
+}
+
+TEST(TupleTest, TupleCatWithConstTuple) {
+    const tuple<int, char> t{5, 'a'};
+
+    static_assert(std::is_same_v<
+        decltype(tuple_cat(t)),
+        tuple<int, char>
+    >);
+
+    auto result = tuple_cat(t);
+
+    static_assert(std::is_same_v<
+        decltype(get<0>(result)),
+        int&
+    >);
+}
+
+TEST(TupleTest, TupleCatWithSeveralTuples) {
+    tuple<int, char> t{5, 'a'};
+    tuple<double, float> t2{5.15, 3.534f};
+    tuple<int, std::unique_ptr<int>> t3{5, std::make_unique<int>(15)};
+    tuple<char, double> t4{'a', 76.5};
+
+    static_assert(std::is_same_v<
+        decltype(tuple_cat(t, t2, std::move(t3), t4)),
+        tuple<int, char, double, float, int, std::unique_ptr<int>, char, double>
+    >);
+
+    auto result = tuple_cat(t, t2, std::move(t3), t4);
+
+    EXPECT_EQ(get<0>(result), 5);
+    EXPECT_EQ(get<1>(result), 'a');
+    EXPECT_DOUBLE_EQ(get<2>(result), 5.15);
+    EXPECT_EQ(*get<5>(result), 15);
+    EXPECT_DOUBLE_EQ(get<7>(result), 76.5);
+}
+
+TEST(TupleTest, TupleCatIsCallable) {
+    static_assert(TupleCatCallable<tuple<int>&>);
+    static_assert(TupleCatCallable<tuple<int>&&>);
+    static_assert(TupleCatCallable<tuple<int>&, tuple<char>&>);
+
+    static_assert(!TupleCatCallable<int>);
+    static_assert(!TupleCatCallable<int, double>);
+    static_assert(!TupleCatCallable<tuple<int>&, int>);
+}
+
+TEST(TupleTest, GetIsCallable) {
+    static_assert(GetCallable<0, tuple<int>&>);
+    static_assert(!GetCallable<1, tuple<int>&>);
+
+    static_assert(GetCallable<0, const tuple<int>&>);
+    static_assert(GetCallable<0, tuple<int>&&>);
+    static_assert(GetCallable<0, const tuple<int>&&>);
+
+    static_assert(!GetCallable<1, const tuple<int>&>);
+}
+
+TEST(TupleTest, MakeTupleCreatesCorrectTuple) {
+    auto t = make_tuple(5, 'a', 3.14);
+
+    static_assert(std::is_same_v<
+        decltype(t),
+        tuple<int, char, double>
+    >);
+
+    EXPECT_EQ(get<0>(t), 5);
+    EXPECT_EQ(get<1>(t), 'a');
+    EXPECT_DOUBLE_EQ(get<2>(t), 3.14);
+}
+
+TEST(TupleTest, MakeTupleWithMoveOnlyObjects) {
+    auto t = data_structures::make_tuple(std::make_unique<int>(5));
+
+    static_assert(std::is_same_v<
+        decltype(t),
+        tuple<std::unique_ptr<int>>
+    >);
+
+    auto ptr = get<0>(std::move(t));
+
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_EQ(*ptr, 5);
+}
+
+TEST(TupleTest, MakeTupleRemoveCvRef) {
+    const int value = 42;
+
+    auto t = make_tuple(value);
+
+    static_assert(std::is_same_v<
+        decltype(t),
+        tuple<int>
+    >);
+}
+
+TEST(TupleTest, MakeTupleCopiesLvalue) {
+    int value = 42;
+
+    auto t = make_tuple(value);
+    get<0>(t) = 100;
+
+    EXPECT_EQ(value, 42);
+    EXPECT_EQ(get<0>(t), 100);
+}
+
+TEST(TupleTest, TieStoresReferences) {
+    int x = 10;
+    double y = 3.14;
+
+    auto t = tie(x, y);
+
+    static_assert(std::is_same_v<
+        decltype(t),
+        tuple<int&, double&>
+    >);
+
+    get<0>(t) = 20;
+    get<1>(t) = 5.5;
+
+    EXPECT_EQ(x, 20);
+    EXPECT_DOUBLE_EQ(y, 5.5);
+}
+
+TEST(TupleTest, TieWithConstReference) {
+    const int x = 42;
+
+    auto t = tie(x);
+
+    static_assert(std::is_same_v<
+        decltype(t),
+        tuple<const int&>
+    >);
+
+    EXPECT_EQ(get<0>(t), 42);
+}
+
+TEST(TupleTest, StructuredBindings) {
+    tuple<int, char, double> t{42, 'a', 3.14};
+
+    auto [x, y, z] = t;
+
+    EXPECT_EQ(x, 42);
+    EXPECT_EQ(y, 'a');
+    EXPECT_DOUBLE_EQ(z, 3.14);
+
+    auto& [x1, y1, z1] = t;
+
+    x1 = 100;
+
+    EXPECT_EQ(get<0>(t), 100);
+}

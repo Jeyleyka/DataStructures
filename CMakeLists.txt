@@ -35,5 +35,15 @@ target_link_libraries(list_tests PRIVATE
     GTest::gtest_main
 )
 
+add_executable(tuple_tests
+    tests/tuple_test.cpp
+)
+
+target_link_libraries(tuple_tests PRIVATE
+    data_structures
+    GTest::gtest_main
+)
+
 include(GoogleTest)
 gtest_discover_tests(list_tests)
+gtest_discover_tests(tuple_tests)
