@@ -44,6 +44,24 @@ namespace data_structures {
         tuple(THead&& head, TTail&&... tail)
             : head(std::forward<THead>(head)), tail(std::forward<TTail>(tail)...) {}
 
+        template<std::size_t... Is, typename Other>
+        void assign_elements(Other&& other, std::index_sequence<Is...>) {
+            ((get<Is>(*this) = get<Is>(std::forward<Other>(other))), ...);
+        }
+
+        template<typename... Types>
+        requires (sizeof...(Types) == 1 + sizeof...(Tail))
+        tuple& operator=(const tuple<Types...>& other) {
+            assign_elements(other, std::make_index_sequence<1 + sizeof...(Tail)>{});
+            return *this;
+        }
+
+        template<typename... Types>
+        requires (sizeof...(Types) == 1 + sizeof...(Tail))
+        tuple& operator=(tuple<Types...>&& other) {
+            assign_elements(std::move(other), std::make_index_sequence<1 + sizeof...(Tail)>{});
+            return *this;
+        }
     };
 
     template<std::size_t I, typename... Types>
@@ -125,6 +143,27 @@ namespace data_structures {
     template<typename... Types>
     struct is_tuple<tuple<Types...>> : std::true_type {};
 
+    struct ignore_t {
+        template<typename T>
+        const ignore_t& operator=(T&&) const noexcept {
+            return *this;
+        }
+    };
+
+    inline constexpr ignore_t ignore{};
+
+    template<typename T>
+    struct convert {
+        using type = std::conditional_t<
+            std::is_same_v<std::remove_cvref_t<T>, ignore_t>,
+            ignore_t, 
+            T&
+        >;
+    };
+
+    template<typename T>
+    using convert_t = typename convert<T>::type;
+
     template<typename T>
     concept TupleType = is_tuple<std::remove_cvref_t<T>>::value;
 
@@ -201,7 +240,7 @@ namespace data_structures {
     }
 
     template<typename... Types>
-    tuple<Types&...> tie(Types&... elems) {
-        return tuple<Types&...>(elems...);
+    tuple<convert_t<Types>...> tie(Types&... elems) {
+        return tuple<convert_t<Types>...>(elems...);
     }
 }

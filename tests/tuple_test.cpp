@@ -10,6 +10,7 @@ using data_structures::concat;
 using data_structures::tuple_cat;
 using data_structures::make_tuple;
 using data_structures::tie;
+using data_structures::ignore;
 
 template<typename... Args>
 concept TupleCatCallable = requires(Args&&... args) {
@@ -498,4 +499,44 @@ TEST(TupleTest, StructuredBindings) {
     x1 = 100;
 
     EXPECT_EQ(get<0>(t), 100);
+
+    int x2;
+    char c;
+
+    tie(x2, ignore, c) = tuple<int, double, char>{42, 3.14, 'a'};
+
+    tuple<int, char> t2{42, 'a'};
+    t2 = t2;
+}
+
+TEST(TupleTest, MoveAssignmentWithMoveOnlyTypes) {
+    tuple<std::unique_ptr<int>> source{
+        std::make_unique<int>(42)
+    };
+
+    tuple<std::unique_ptr<int>> destination{
+        std::make_unique<int>(100)
+    };
+
+    destination = std::move(source);
+
+    ASSERT_NE(get<0>(destination), nullptr);
+    EXPECT_EQ(*get<0>(destination), 42);
+    EXPECT_EQ(get<0>(source), nullptr);
+}
+
+TEST(TupleTest, MoveAssignmentWithTieAndIgnore) {
+    std::unique_ptr<int> ptr;
+    int value = 0;
+
+    tuple<std::unique_ptr<int>, double> source{
+        std::make_unique<int>(42),
+        3.14
+    };
+
+    data_structures::tie(ptr, ignore) = std::move(source);
+
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_EQ(*ptr, 42);
+    EXPECT_EQ(value, 0);
 }
