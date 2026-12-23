@@ -1,8 +1,5 @@
-#include <iostream>
-#include <memory>
 #include <tuple>
 #include <type_traits>
-#include <string>
 #include <cassert>
 #include <utility>
 
@@ -137,53 +134,6 @@ namespace data_structures {
     template<typename T>
     constexpr std::size_t tuple_size_v = std::tuple_size<T>::value;
 
-    template<typename... Types>
-    struct type_count {
-        static constexpr std::size_t value = sizeof...(Types);
-    };
-
-    template<typename T, typename... Types> 
-    struct type_contains {
-        static constexpr bool value = (std::is_same_v<T, Types> || ...);
-    };
-
-    template<typename T, typename... Types>
-    struct type_count_matches {
-        static constexpr std::size_t value = (std::size_t{0} + ... + std::is_same_v<T, Types>);
-    };
-
-    template<typename T, typename... Types>
-    struct all_same_as {
-        static constexpr bool value = (std::is_same_v<T, Types> && ...);
-    };
-
-    template<typename... Types>
-    struct last_type {};
-
-    template<typename Head, typename... Tail>
-    struct last_type<Head, Tail...> : last_type<Tail...>{};
-
-    template<typename T>
-    struct last_type<T> {
-        using type = T;
-    };
-
-    template<typename... Types>
-    struct first_type {};
-
-    template<typename Head, typename... Tail>
-    struct first_type<Head, Tail...> {
-        using type = Head;
-    };
-
-    template<typename... Types>
-    struct pop_front {};
-
-    template<typename Head, typename... Tail>
-    struct pop_front<Head, Tail...> {
-        using type = tuple<Tail...>;
-    };
-
     template<typename... Tuples>
     struct concat;
 
@@ -202,7 +152,7 @@ namespace data_structures {
         using type = typename concat<tuple<T..., U...>, Others...>::type;
     };
 
-    template<typename T, size_t... Is>
+    template<typename T, std::size_t... Is>
     typename concat<T>::type make_one_tuple(T&& t, std::index_sequence<Is...>) {
         return {get<Is>(std::forward<T>(t))...};
     }
@@ -253,7 +203,7 @@ namespace data_structures {
         return {get<Is>(std::forward<Tuple>(t))...};
     }
 
-    template<std::size_t... Is, size_t... Is2, typename T, typename U>
+    template<std::size_t... Is, std::size_t... Is2, typename T, typename U>
     requires (sizeof...(Is) == tuple_size_v<std::remove_cvref_t<T>>) 
     && (sizeof...(Is2) == tuple_size_v<std::remove_cvref_t<U>>)
     typename concat<std::remove_cvref_t<T>, std::remove_cvref_t<U>>::type
