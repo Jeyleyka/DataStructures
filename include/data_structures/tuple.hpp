@@ -30,13 +30,13 @@ namespace data_structures {
         requires (I < sizeof...(Types))
         friend decltype(auto) get(const tuple<Types...>& t);
 
-        template<std::size_t I, typename... Types>
-        requires (I < sizeof...(Types))
-        friend decltype(auto) get(tuple<Types...>&& t);
+        template<std::size_t I, typename HHead, typename... TTail>
+        requires (I < sizeof...(TTail) + 1)
+        friend decltype(auto) get(tuple<HHead, TTail...>&& t);
         
-        template<std::size_t I, typename... Types>
-        requires (I < sizeof...(Types))
-        friend decltype(auto) get(const tuple<Types...>&& t);
+        template<std::size_t I, typename HHead, typename... TTail>
+        requires (I < sizeof...(TTail) + 1)
+        friend decltype(auto) get(const tuple<HHead, TTail...>&& t);
 
         public:
         template<typename THead, typename... TTail>
@@ -44,22 +44,7 @@ namespace data_structures {
         tuple(THead&& head, TTail&&... tail)
             : head(std::forward<THead>(head)), tail(std::forward<TTail>(tail)...) {}
 
-        template<typename... Ts, typename... Us>
-        tuple tuple_cat(tuple<Ts...>& t1, tuple<Us...>& t2) {
-            return tuple(t1);
-        }
     };
-
-    template<typename T, typename U>
-    struct tuple_cat_type {};
-
-    template<typename... Ts, typename... Us>
-    struct tuple_cat_type<tuple<Ts...>, tuple<Us...>> {
-        using type = tuple<Ts..., Us...>;
-    };
-
-    template<typename T>
-    void calc(T&& value) {}
 
     template<std::size_t I, typename... Types>
     requires (I < sizeof...(Types))
@@ -79,26 +64,26 @@ namespace data_structures {
             return get<I-1>(t.tail);
     }
 
-    template<std::size_t I, typename... Types>
-    requires (I < sizeof...(Types))
-    decltype(auto) get(tuple<Types...>&& t) {
+    template<std::size_t I, typename Head, typename... Tail>
+    requires (I < sizeof...(Tail) + 1)
+    decltype(auto) get(tuple<Head, Tail...>&& t) {
         if constexpr (I == 0)
-            return std::move(t.head);
+            return std::forward<Head>(t.head);
         else
             return get<I-1>(std::move(t.tail));
     }
 
-    template<std::size_t I, typename... Types>
-    requires (I < sizeof...(Types))
-    decltype(auto) get(const tuple<Types...>&& t) {
+    template<std::size_t I, typename Head, typename... Tail>
+    requires (I < sizeof...(Tail) + 1)
+    decltype(auto) get(const tuple<Head, Tail...>&& t) {
         if constexpr (I == 0)
-            return std::move(t.head);
+            return std::forward<const Head>(t.head);
         else
             return get<I-1>(std::move(t.tail));
     }
 }
 
-namespace std  {
+namespace std {
     template<typename... Types>
     struct tuple_size<data_structures::tuple<Types...>> 
         : std::integral_constant<std::size_t, sizeof...(Types)> {};
@@ -134,6 +119,15 @@ namespace data_structures {
     template<typename T>
     constexpr std::size_t tuple_size_v = std::tuple_size<T>::value;
 
+    template<typename T>
+    struct is_tuple : std::false_type {};
+
+    template<typename... Types>
+    struct is_tuple<tuple<Types...>> : std::true_type {};
+
+    template<typename T>
+    concept TupleType = is_tuple<std::remove_cvref_t<T>>::value;
+
     template<typename... Tuples>
     struct concat;
 
@@ -152,51 +146,6 @@ namespace data_structures {
         using type = typename concat<tuple<T..., U...>, Others...>::type;
     };
 
-    template<typename T, std::size_t... Is>
-    typename concat<T>::type make_one_tuple(T&& t, std::index_sequence<Is...>) {
-        return {get<Is>(std::forward<T>(t))...};
-    }
-
-    template<typename T, typename U, std::size_t... Is, std::size_t... Is2>
-    typename concat<std::remove_cvref_t<T>, std::remove_cvref_t<U>>::type 
-    make_one_from_two(T&& t, U&& u, std::index_sequence<Is...>, std::index_sequence<Is2...>) {
-        return {
-            get<Is>(std::forward<T>(t))...,
-            get<Is2>(std::forward<U>(u))...
-        };
-    }
-
-    template<typename T, typename U>
-    typename concat<std::remove_cvref_t<T>, std::remove_cvref_t<U>>::type 
-    make_tuple_from(T&& t, U&& u) {
-        return make_one_from_two(
-            std::forward<T>(t), 
-            std::forward<U>(u), 
-            std::make_index_sequence<tuple_size_v<std::remove_cvref_t<T>>>{}, 
-            std::make_index_sequence<tuple_size_v<std::remove_cvref_t<U>>>{}
-        );
-    }
-
-    template<typename T, typename U, typename... Tuples>
-    typename concat<
-        std::remove_cvref_t<T>, 
-        std::remove_cvref_t<U>, 
-        std::remove_cvref_t<Tuples>...
-    >::type 
-    make_tuple_from(T&& t, U&& u, Tuples&&... tuples) {
-        auto res1 = make_one_from_two(
-            std::forward<T>(t), 
-            std::forward<U>(u), 
-            std::make_index_sequence<tuple_size_v<std::remove_cvref_t<T>>>{}, 
-            std::make_index_sequence<tuple_size_v<std::remove_cvref_t<U>>>{}
-        );
-
-        return make_tuple_from(
-            std::move(res1), 
-            std::forward<Tuples>(tuples)...
-        );
-    }
-
     template<std::size_t... Is, typename Tuple>
     requires (sizeof...(Is) == tuple_size_v<std::remove_cvref_t<Tuple>>)
     std::remove_cvref_t<Tuple> copy_tuple(std::index_sequence<Is...>, Tuple&& t) {
@@ -207,19 +156,19 @@ namespace data_structures {
     requires (sizeof...(Is) == tuple_size_v<std::remove_cvref_t<T>>) 
     && (sizeof...(Is2) == tuple_size_v<std::remove_cvref_t<U>>)
     typename concat<std::remove_cvref_t<T>, std::remove_cvref_t<U>>::type
-        copy_tuple(std::index_sequence<Is...>, 
+        tuple_cat_impl(std::index_sequence<Is...>, 
                    std::index_sequence<Is2...>, 
                    T&& t, 
                    U&& u) {
         return {get<Is>(std::forward<T>(t))..., get<Is2>(std::forward<U>(u))...};
     }
 
-    template<typename... Tuples>
-    concat<std::remove_cvref_t<Tuples>...>::type tuple_cat(Tuples&&... tuples) {
-
+    tuple<> tuple_cat() {
+        return {};
     }
 
     template<typename T>
+    requires TupleType<T>
     std::remove_cvref_t<T> tuple_cat(T&& t) {
         return copy_tuple(
             std::make_index_sequence<tuple_size_v<std::remove_cvref_t<T>>>{}, 
@@ -228,11 +177,12 @@ namespace data_structures {
     }
 
     template<typename T, typename U, typename... Others>
+    requires (TupleType<T> && TupleType<U>) && (TupleType<Others> && ...)
     typename concat<std::remove_cvref_t<T>, 
         std::remove_cvref_t<U>, 
         std::remove_cvref_t<Others>...>::type 
         tuple_cat(T&& t, U&& u, Others&&... others) {
-        auto res1 = copy_tuple(
+        auto res1 = tuple_cat_impl(
             std::make_index_sequence<tuple_size_v<std::remove_cvref_t<T>>>{},
             std::make_index_sequence<tuple_size_v<std::remove_cvref_t<U>>>{},
             std::forward<T>(t),
