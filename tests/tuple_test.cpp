@@ -22,6 +22,11 @@ concept GetCallable = requires(T&& t) {
     get<I>(std::forward<T>(t));
 };
 
+template<typename T, typename U>
+concept AssignableTuples = requires(T& lhs, U&& rhs) {
+    lhs = std::forward<U>(rhs);
+};
+
 TEST(TupleTest, DefaultConstructsEmptyTuple) {
     tuple<> value;
 
@@ -539,4 +544,46 @@ TEST(TupleTest, MoveAssignmentWithTieAndIgnore) {
     ASSERT_NE(ptr, nullptr);
     EXPECT_EQ(*ptr, 42);
     EXPECT_EQ(value, 0);
+}
+
+TEST(TupleTest, AssignmentWithDIfficultTuples) {
+    tuple<int, double> a{1, 2.0};
+    tuple<int, char> b{3, 'a'};
+
+    a = b;
+
+    EXPECT_EQ(get<0>(a), 3);
+    EXPECT_EQ(get<1>(a), 'a');
+
+    static_assert(AssignableTuples<
+        tuple<int, double>,
+        tuple<int, char>&
+    >);
+
+    static_assert(AssignableTuples<
+        tuple<int, double>,
+        tuple<int, char>&&
+    >);
+
+    static_assert(!AssignableTuples<
+        tuple<int, double>,
+        tuple<std::string, int>&
+    >);
+
+    static_assert(!AssignableTuples<
+        tuple<int, double>,
+        tuple<int>&
+    >);
+
+    int x = 0;
+    auto destination = tie(x, ignore);
+
+    tuple<int, double> source{42, 3.14};
+
+    destination = std::move(source);
+
+    static_assert(std::is_same_v<
+        decltype(destination),
+        tuple<int&, data_structures::ignore_t>
+    >);
 }

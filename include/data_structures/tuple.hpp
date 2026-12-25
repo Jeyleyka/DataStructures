@@ -12,6 +12,23 @@ namespace data_structures {
 
     };
 
+    template<typename This, typename Other, std::size_t... Is>
+    concept Assignable = 
+        (std::is_assignable_v<
+            decltype(get<Is>(std::declval<This>())), 
+            decltype(get<Is>(std::declval<Other>()))
+        > && ...);
+
+    template<typename This, typename Other, typename Seq>
+    struct is_assignable_tuple;
+
+    template<typename This, typename Other, std::size_t... Is>
+    struct is_assignable_tuple<This, Other, std::index_sequence<Is...>>
+        : std::bool_constant<Assignable<This, Other, Is...>> {};
+
+    template<typename This, typename Other, typename Seq>
+    concept AssignableTuple = is_assignable_tuple<This, Other, Seq>::value;
+
     template<std::size_t I, typename... Types>
     requires (I < sizeof...(Types))
     decltype(auto) get(tuple<Types...>& t);
@@ -50,14 +67,18 @@ namespace data_structures {
         }
 
         template<typename... Types>
-        requires (sizeof...(Types) == 1 + sizeof...(Tail))
+        requires (sizeof...(Types) == 1 + sizeof...(Tail)) && 
+        (AssignableTuple<tuple<Head, Tail...>&, 
+            const tuple<Types...>&, 
+            std::make_index_sequence<sizeof...(Types)>>)
         tuple& operator=(const tuple<Types...>& other) {
             assign_elements(other, std::make_index_sequence<1 + sizeof...(Tail)>{});
             return *this;
         }
 
         template<typename... Types>
-        requires (sizeof...(Types) == 1 + sizeof...(Tail))
+        requires (sizeof...(Types) == 1 + sizeof...(Tail)) &&
+        (AssignableTuple<tuple<Head, Tail...>&, tuple<Types...>&&, std::make_index_sequence<sizeof...(Types)>>)
         tuple& operator=(tuple<Types...>&& other) {
             assign_elements(std::move(other), std::make_index_sequence<1 + sizeof...(Tail)>{});
             return *this;
