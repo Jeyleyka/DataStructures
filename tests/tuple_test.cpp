@@ -587,3 +587,26 @@ TEST(TupleTest, AssignmentWithDIfficultTuples) {
         tuple<int&, data_structures::ignore_t>
     >);
 }
+
+TEST(TupleTest, DeductionGuide) {
+    int x = 0;
+    tuple t{x};
+
+    static_assert(std::is_same_v<decltype(t), tuple<int>>);
+
+    const int y = 42;
+
+    tuple t2{y};
+    tuple t3{42};
+
+    static_assert(std::is_same_v<decltype(t2), tuple<int>>);
+    static_assert(std::is_same_v<decltype(t3), tuple<int>>);
+
+    auto ptr = std::make_unique<int>(42);
+    tuple t4{std::move(ptr)};
+
+    static_assert(std::is_same_v<
+        decltype(t4),
+        tuple<std::unique_ptr<int>>
+    >);
+}

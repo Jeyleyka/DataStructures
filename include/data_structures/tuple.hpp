@@ -85,6 +85,9 @@ namespace data_structures {
         }
     };
 
+    template<typename... Types>
+    tuple(Types...) -> tuple<Types...>;
+
     template<std::size_t I, typename... Types>
     requires (I < sizeof...(Types))
     decltype(auto) get(tuple<Types...>& t) {
