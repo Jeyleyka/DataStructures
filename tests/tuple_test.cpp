@@ -11,6 +11,7 @@ using data_structures::tuple_cat;
 using data_structures::make_tuple;
 using data_structures::tie;
 using data_structures::ignore;
+using data_structures::apply;
 
 template<typename... Args>
 concept TupleCatCallable = requires(Args&&... args) {
@@ -609,4 +610,29 @@ TEST(TupleTest, DeductionGuide) {
         decltype(t4),
         tuple<std::unique_ptr<int>>
     >);
+}
+
+TEST(TupleTest, Apply) {
+    tuple<int, double> t{5, 3.14};
+    auto result = apply([](int x, double y) {
+        return x + y;
+    }, t);
+
+    EXPECT_DOUBLE_EQ(result, 8.14);
+
+    tuple t2{std::make_unique<int>(42)};
+
+    auto res2 = data_structures::apply([](std::unique_ptr<int> ptr) {
+        return *ptr;
+    }, std::move(t2));
+
+    EXPECT_EQ(res2, 42);
+
+    tuple<int> t3{42};
+
+    apply([](int& x) {
+        x = 100;
+    }, t3);
+
+    EXPECT_EQ(get<0>(t3), 100);
 }
