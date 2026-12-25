@@ -2,6 +2,7 @@
 #include <type_traits>
 #include <cassert>
 #include <utility>
+#include <functional>
 
 namespace data_structures {
     template<typename... Args>
@@ -266,5 +267,15 @@ namespace data_structures {
     template<typename... Types>
     tuple<convert_t<Types>...> tie(Types&... elems) {
         return tuple<convert_t<Types>...>(elems...);
+    }
+
+    template<typename Func, typename T, std::size_t... Is>
+    decltype(auto) apply_impl(Func&& f, T&& t, std::index_sequence<Is...>) {
+        return std::invoke(std::forward<Func>(f), get<Is>(std::forward<T>(t))...);
+    }
+
+    template<typename Func, typename T>
+    decltype(auto) apply(Func&& f, T&& t) {
+        return apply_impl(std::forward<Func>(f), std::forward<T>(t), std::make_index_sequence<tuple_size_v<std::remove_cvref_t<T>>>{});
     }
 }
