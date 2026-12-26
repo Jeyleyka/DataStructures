@@ -12,6 +12,7 @@ using data_structures::make_tuple;
 using data_structures::tie;
 using data_structures::ignore;
 using data_structures::apply;
+using data_structures::make_from_tuple;
 
 template<typename... Args>
 concept TupleCatCallable = requires(Args&&... args) {
@@ -26,6 +27,21 @@ concept GetCallable = requires(T&& t) {
 template<typename T, typename U>
 concept AssignableTuples = requires(T& lhs, U&& rhs) {
     lhs = std::forward<U>(rhs);
+};
+
+struct Point {
+    int x;
+    double y;
+
+    Point(int x, double y) : x(x), y(y) {}
+    Point(){}
+    Point(std::unique_ptr<int> ptr) : x(*ptr) {}
+};
+
+struct Wrapper {
+    int& value;
+
+    explicit Wrapper(int& value) : value(value) {}
 };
 
 TEST(TupleTest, DefaultConstructsEmptyTuple) {
@@ -635,4 +651,53 @@ TEST(TupleTest, Apply) {
     }, t3);
 
     EXPECT_EQ(get<0>(t3), 100);
+}
+
+TEST(TupleTest, MakeFromTupleWithBaseConstructor) {
+    tuple<int, double> values{10, 3.14};
+    auto point = make_from_tuple<Point>(values);
+
+    EXPECT_EQ(point.x, 10);
+    EXPECT_DOUBLE_EQ(point.y, 3.14);
+}
+
+TEST(TupleTest, MakeFromTupleWithEmptyTuple) {
+    tuple a;
+    auto point = make_from_tuple<Point>(a);
+}
+
+TEST(TupleTest, MakeFromTupleWithConstTuple) {
+    const tuple a{5, 3.14};
+    auto point = make_from_tuple<Point>(a);
+
+    EXPECT_EQ(point.x, 5);
+    EXPECT_DOUBLE_EQ(point.y, 3.14);
+}
+
+TEST(TupleTest, MakeFromTupleWithMoveOnlyObjects) {
+    tuple a{std::make_unique<int>(5)};
+    auto point = data_structures::make_from_tuple<Point>(std::move(a));
+
+    EXPECT_EQ(get<0>(a), nullptr);
+    EXPECT_EQ(point.x, 5);
+}
+
+TEST(TupleTest, MakeFromTupleWithTemporaryTuple) {
+    auto point = make_from_tuple<Point>(
+        tuple<int, double>{10, 3.14}
+    );
+
+    EXPECT_EQ(point.x, 10);
+    EXPECT_DOUBLE_EQ(point.y, 3.14);
+}
+
+TEST(TupleTest, MakeFromTupleWithReferences) {
+    int x = 42;
+    tuple<int&> t{x};
+
+    auto wrapper = make_from_tuple<Wrapper>(t);
+
+    wrapper.value = 100;
+
+    EXPECT_EQ(x, 100);
 }
