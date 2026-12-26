@@ -285,4 +285,18 @@ namespace data_structures {
             return T(std::forward<decltype(args)>(args)...);
         }, std::forward<Tuple>(t));
     }
+
+    template<typename Func, typename T, std::size_t... Is>
+    void for_each_impl(Func&& f, T&& t, std::index_sequence<Is...>) {
+        (std::invoke(f, get<Is>(std::forward<T>(t))), ...);
+    }
+
+    template<typename Func, typename Tuple>
+    void for_each(Tuple&& t, Func&& f) {
+        for_each_impl(
+            std::forward<Func>(f), 
+            std::forward<Tuple>(t), 
+            std::make_index_sequence<tuple_size_v<std::remove_cvref_t<Tuple>>>{}
+        );
+    }
 }
