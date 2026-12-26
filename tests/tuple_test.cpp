@@ -13,6 +13,7 @@ using data_structures::tie;
 using data_structures::ignore;
 using data_structures::apply;
 using data_structures::make_from_tuple;
+using data_structures::for_each;
 
 template<typename... Args>
 concept TupleCatCallable = requires(Args&&... args) {
@@ -700,4 +701,57 @@ TEST(TupleTest, MakeFromTupleWithReferences) {
     wrapper.value = 100;
 
     EXPECT_EQ(x, 100);
+}
+
+TEST(TupleTest, ForEachWithBaseElements) {
+    tuple t{10, 3.14, 'a'};
+
+    int count = 0;
+
+    for_each(t, [&](const auto&) {
+        ++count;
+    });
+
+    EXPECT_EQ(count, 3);
+}
+
+TEST(TupleTest, ForEachWithConstTuple) {
+    const tuple t{10, 3.14, 'a'};
+
+    for_each(t, [](const auto& value) {
+        static_assert(
+            std::is_const_v<std::remove_reference_t<decltype(value)>>
+        );
+    });
+}
+TEST(TupleTest, ForEachWithChangeElements) {
+    tuple t{1, 2};
+
+    for_each(t, [](auto& value) {
+        value *= 2;
+    });
+
+    EXPECT_EQ(get<0>(t), 2);
+    EXPECT_EQ(get<1>(t), 4);
+}
+
+TEST(TupleTest, ForEachWithMoveOnlyObjects) {
+    tuple t{std::make_unique<int>(5)};
+
+    for_each(std::move(t), [](auto&& value) {
+        auto ptr = std::move(value);
+        EXPECT_EQ(value, nullptr);
+        EXPECT_NE(ptr, nullptr);
+    });
+}
+
+TEST(TupleTest, ForEachWithEmptyTuple) {
+    tuple t;
+    int count = 0;
+
+    for_each(t, [&](auto&) {
+        ++count;
+    });
+
+    EXPECT_EQ(count, 0);
 }
