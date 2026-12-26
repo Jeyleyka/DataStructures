@@ -278,4 +278,11 @@ namespace data_structures {
     decltype(auto) apply(Func&& f, T&& t) {
         return apply_impl(std::forward<Func>(f), std::forward<T>(t), std::make_index_sequence<tuple_size_v<std::remove_cvref_t<T>>>{});
     }
+
+    template<typename T, typename Tuple>
+    T make_from_tuple(Tuple&& t) {
+        return data_structures::apply([](auto&&... args) -> T {
+            return T(std::forward<decltype(args)>(args)...);
+        }, std::forward<Tuple>(t));
+    }
 }
