@@ -1,3 +1,4 @@
+#include <compare>
 #include <tuple>
 #include <type_traits>
 #include <cassert>
@@ -298,5 +299,76 @@ namespace data_structures {
             std::forward<Tuple>(t), 
             std::make_index_sequence<tuple_size_v<std::remove_cvref_t<Tuple>>>{}
         );
+    }
+
+    template<typename... T1, typename... T2, std::size_t... Is>
+    bool check_equality(const tuple<T1...>& lhs, const tuple<T2...>& rhs, std::index_sequence<Is...>) {
+        return ((get<Is>(lhs) == get<Is>(rhs)) && ...);
+    }
+
+    template<typename T1, typename T2, std::size_t... Is>
+    concept EqualityComparableTupleElements = requires(
+        const T1& lhs,
+        const T2& rhs
+    ) {
+        ((get<Is>(lhs) == get<Is>(rhs)) && ...); 
+    };
+
+    template<typename T1, typename T2, typename Sequence>
+    struct EqualityComparable;
+
+    template<typename T1, typename T2, std::size_t... Is>
+    struct EqualityComparable<T1, T2, std::index_sequence<Is...>>
+        : std::bool_constant<EqualityComparableTupleElements<T1, T2, Is...>> {};
+
+    template<typename T1, typename T2, typename Sequence>
+    concept EqualityComparableTuple = EqualityComparable<T1, T2, Sequence>::value;
+
+    template<typename... T1, typename... T2>
+    requires (sizeof...(T1) == sizeof...(T2)) && EqualityComparableTuple<tuple<T1...>, tuple<T2...>, std::make_index_sequence<sizeof...(T1)>>
+    bool operator==(const tuple<T1...>& lhs, const tuple<T2...>& rhs) {
+        return check_equality(lhs, rhs, std::make_index_sequence<tuple_size_v<std::remove_cvref_t<decltype(lhs)>>>{});
+    }
+
+    template<typename T1, typename T2, std::size_t... Is>
+    using comparison_category_t = std::common_comparison_category_t<
+        decltype(get<Is>(std::declval<const T1&>()) <=> 
+        get<Is>(std::declval<const T2&>()))...
+    >;
+
+    template<typename T1, typename T2, typename Seq>
+    struct get_comparison_type {};
+
+    template<typename T1, typename T2, std::size_t... Is>
+    struct get_comparison_type<T1, T2, std::index_sequence<Is...>> {
+        using type = comparison_category_t<T1, T2, Is...>;
+    };
+
+    template<typename T1, typename T2>
+    using Result = typename get_comparison_type<
+            T1, 
+            T2, 
+            std::make_index_sequence<tuple_size_v<T1>>
+        >::type;
+
+
+    template<std::size_t Is, typename T1, typename T2>
+    Result<T1, T2> compare_elements(const T1& lhs, const T2& rhs) {
+        if constexpr (Is == tuple_size_v<T1>) {
+            return Result<T1, T2>::equivalent;
+        } else {
+            auto res = get<Is>(lhs) <=> get<Is>(rhs);
+
+            if (res == 0)
+                return compare_elements<Is + 1>(lhs, rhs);
+            else
+                return res;
+        }
+    }
+
+    template<typename... T1, typename... T2>
+    requires (sizeof...(T1) == sizeof...(T2))
+    Result<tuple<T1...>, tuple<T2...>> operator<=>(const tuple<T1...>& lhs, const tuple<T2...>& rhs) {
+        return compare_elements<0>(lhs, rhs);
     }
 }
