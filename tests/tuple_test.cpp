@@ -1,3 +1,4 @@
+#include <compare>
 #include <gtest/gtest.h>
 #include <type_traits>
 #include <utility>
@@ -44,6 +45,25 @@ struct Wrapper {
 
     explicit Wrapper(int& value) : value(value) {}
 };
+
+struct A {};
+struct B {};
+
+template<typename T1, typename T2>
+concept EqComparable = requires (
+    const T1& lhs,
+    const T2& rhs
+) {
+    lhs == rhs;
+};
+
+template<typename T1, typename T2>
+concept ThreeWayComparable = requires(const T1& lhs, const T2& rhs) {
+    lhs <=> rhs;
+};
+
+static_assert(!ThreeWayComparable<tuple<int>, tuple<int, double>>);
+static_assert(ThreeWayComparable<tuple<int>, tuple<double>>);
 
 TEST(TupleTest, DefaultConstructsEmptyTuple) {
     tuple<> value;
@@ -754,4 +774,80 @@ TEST(TupleTest, ForEachWithEmptyTuple) {
     });
 
     EXPECT_EQ(count, 0);
+}
+
+TEST(TupleTest, EqualityWithDifferentComparableTypes) {
+    tuple<int> a{10};
+    tuple<double> b{10.0};
+
+    EXPECT_TRUE(a == b);
+}
+
+TEST(TupleTest, EqualityWithEmptyTypes) {
+    tuple<> a;
+    tuple<> b;
+
+    EXPECT_TRUE(a == b);
+}
+
+TEST(TupleTest, EqualityWithDifferentValues) {
+    tuple a{10, 3.14};
+    tuple b{10, 2.71};
+
+    EXPECT_TRUE(a != b); 
+}
+
+TEST(TupleTest, EqualityWithDifferentSizes) {
+    tuple a{10};
+    tuple b{5, 3.14};
+
+    static_assert(!EqComparable<decltype(a), decltype(b)>);
+}
+
+TEST(TupleTest, EqualityWithUncomparableTypes) {
+    static_assert(!EqComparable<tuple<A>, tuple<B>>);
+}
+
+TEST(TupleTest, ComparisonWithTwoEmptyTuples) {
+    tuple a;
+    tuple b;
+
+    EXPECT_EQ(a <=> b, std::strong_ordering::equal);
+}
+
+TEST(TupleTest, ComparisonWithOneElement) {
+    tuple a{10};
+    tuple b{20};
+
+    EXPECT_EQ(b <=> a, std::strong_ordering::greater);
+    EXPECT_EQ(a <=> b, std::strong_ordering::less);
+    EXPECT_EQ(a <=> a, std::strong_ordering::equal);
+}
+
+TEST(TupleTest, ComparisonWithMultiplyElements) {
+    tuple a{10, 20, 30};
+    tuple b{10, 20, 40};
+
+    EXPECT_EQ(a <=> b, std::strong_ordering::less);
+}
+
+TEST(TupleTest, LexicographicalComparison) {
+    tuple a{10, 100, 100};
+    tuple b{20, 1, 1};
+
+    EXPECT_EQ(a <=> b, std::strong_ordering::less);
+}
+
+TEST(TupleTest, ComparisonWithDifferentElementTypes) {
+    tuple a{10, 3.14};
+    tuple b{10.0, 3.15};
+
+    EXPECT_EQ(a <=> b, std::partial_ordering::less);
+}
+
+TEST(TupleTest, ComparisonWithNaN) {
+    tuple a{std::numeric_limits<double>::quiet_NaN(), 10};
+    tuple b{1.0, 20};
+
+    EXPECT_EQ(a <=> b, std::partial_ordering::unordered);
 }
